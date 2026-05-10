@@ -4,31 +4,31 @@ This is the managed, hands-off path. Azure handles TLS, scaling, secret rotation
 
 **What you'll end up with after following this guide:**
 
-- Three Azure Container Apps (API, frontend, bot) running behind Azure's built-in ingress
-- PostgreSQL Flexible Server with automated backups
-- Azure Key Vault holding every secret, injected into containers at runtime via managed identity (no secrets in environment variable files)
-- Azure Container Registry storing your images
-- A GitHub Actions pipeline that deploys new images to dev on every push to `main` and promotes to prod when you push a `v*` tag
+*   Three Azure Container Apps (API, frontend, bot) running behind Azure's built-in ingress
+*   PostgreSQL Flexible Server with automated backups
+*   Azure Key Vault holding every secret, injected into containers at runtime via managed identity (no secrets in environment variable files)
+*   Azure Container Registry storing your images
+*   A GitHub Actions pipeline that deploys new images to dev on every push to `main` and promotes to prod when you push a `v*` tag
 
 **Estimated time to first working deploy:** 30–60 minutes.
 
----
+***
 
 ## Table of contents
 
-1. [Prerequisites](#1-prerequisites)
-2. [Fork the repo and configure GitHub](#2-fork-the-repo-and-configure-github)
-3. [Register a Discord application](#3-register-a-discord-application)
-4. [Create the resource group](#4-create-the-resource-group)
-5. [Provision infrastructure via Bicep](#5-provision-infrastructure-via-bicep)
-6. [Push the initial images](#6-push-the-initial-images)
-7. [Wire up GitHub Actions for continuous deployment](#7-wire-up-github-actions-for-continuous-deployment)
-8. [DNS and custom domain](#8-dns-and-custom-domain)
-9. [Smoke test](#9-smoke-test)
+1.  [Prerequisites](#1-prerequisites)
+2.  [Fork the repo and configure GitHub](#2-fork-the-repo-and-configure-github)
+3.  [Register a Discord application](#3-register-a-discord-application)
+4.  [Create the resource group](#4-create-the-resource-group)
+5.  [Provision infrastructure via Bicep](#5-provision-infrastructure-via-bicep)
+6.  [Push the initial images](#6-push-the-initial-images)
+7.  [Wire up GitHub Actions for continuous deployment](#7-wire-up-github-actions-for-continuous-deployment)
+8.  [DNS and custom domain](#8-dns-and-custom-domain)
+9.  [Smoke test](#9-smoke-test)
 10. [Day-two operations](#10-day-two-operations)
 11. [Tear down](#11-tear-down)
 
----
+***
 
 ## 1. Prerequisites
 
@@ -44,41 +44,39 @@ This is the managed, hands-off path. Azure handles TLS, scaling, secret rotation
 
 ### Azure account
 
-- An active Azure subscription. Free tier works for evaluation; the prod Bicep params use `Standard_B1ms` PostgreSQL and Basic-tier Container Apps, which cost roughly $30–$60/month depending on region.
-- Your account needs **Contributor** (or Owner) on the subscription, or at minimum on the resource group you'll create.
+*   An active Azure subscription. Free tier works for evaluation; the prod Bicep params use `Standard_B1ms` PostgreSQL and Basic-tier Container Apps, which cost roughly $30–$60/month depending on region.
+*   Your account needs **Contributor** (or Owner) on the subscription, or at minimum on the resource group you'll create.
 
 ### Discord
 
-- A Discord server (guild) where you're an admin.
-- You'll register a Discord application for OAuth2 login in Step 3.
+*   A Discord server (guild) where you're an admin.
+*   You'll register a Discord application for OAuth2 login in Step 3.
 
----
+***
 
 ## 2. Fork the repo and configure GitHub
 
-1. Fork `cbeaulieu-gt/siege-web` on GitHub (or clone it into your own org).
-2. The deploy pipeline reads from two GitHub Environments (`dev` and `prod`). You'll populate them with secrets and variables in Step 7 — for now, just note that they need to exist.
+1.  Fork `glitchwerks/siege-web` on GitHub (or clone it into your own org).
+2.  The deploy pipeline reads from two GitHub Environments (`dev` and `prod`). You'll populate them with secrets and variables in Step 7 — for now, just note that they need to exist.
 
----
+***
 
 ## 3. Register a Discord application
 
 The app uses Discord OAuth2 for user login. You need a Discord application with a bot user.
 
-1. Go to [discord.com/developers/applications](https://discord.com/developers/applications) and click **New Application**.
-2. Give it a name (e.g. "RSL Siege Manager").
-3. Under **OAuth2 → General**, note the **Client ID** and generate a **Client Secret**. Save both — they become `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` in Bicep and in GitHub Secrets.
-4. Under **OAuth2 → Redirects**, add your callback URL. For the prod deployment this will be:
-   ```
-   https://<your-frontend-fqdn>/api/auth/callback
-   ```
-   You won't have the FQDN yet (it's assigned after Bicep runs), so use a placeholder for now and come back to update it after Step 5. For local testing use `http://localhost:8000/api/auth/callback`.
-5. Under **Bot**, click **Add Bot**. Copy the **Bot Token** — this becomes `DISCORD_TOKEN`.
-6. Under **Bot**, enable the **Server Members Intent** (required for the bot to read the member list).
-7. Invite the bot to your Discord server via **OAuth2 → URL Generator**: select scopes `bot` and `applications.commands`, grant it at minimum the **Send Messages** and **Read Message History** permissions, and open the generated URL.
-8. Copy your Discord **Server ID** (right-click your server in Discord → **Copy Server ID** — requires Developer Mode enabled under User Settings → Advanced). This becomes `DISCORD_GUILD_ID`.
+1.  Go to [discord.com/developers/applications](https://discord.com/developers/applications) and click **New Application**.
+2.  Give it a name (e.g. "RSL Siege Manager").
+3.  Under **OAuth2 → General**, note the **Client ID** and generate a **Client Secret**. Save both — they become `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` in Bicep and in GitHub Secrets.
+4.  Under **OAuth2 → Redirects**, add your callback URL. For the prod deployment this will be:
+        https://<your-frontend-fqdn>/api/auth/callback
+    You won't have the FQDN yet (it's assigned after Bicep runs), so use a placeholder for now and come back to update it after Step 5. For local testing use `http://localhost:8000/api/auth/callback`.
+5.  Under **Bot**, click **Add Bot**. Copy the **Bot Token** — this becomes `DISCORD_TOKEN`.
+6.  Under **Bot**, enable the **Server Members Intent** (required for the bot to read the member list).
+7.  Invite the bot to your Discord server via **OAuth2 → URL Generator**: select scopes `bot` and `applications.commands`, grant it at minimum the **Send Messages** and **Read Message History** permissions, and open the generated URL.
+8.  Copy your Discord **Server ID** (right-click your server in Discord → **Copy Server ID** — requires Developer Mode enabled under User Settings → Advanced). This becomes `DISCORD_GUILD_ID`.
 
----
+***
 
 ## 4. Create the resource group
 
@@ -97,7 +95,7 @@ az group create --name siege-rg-prod --location westus
 
 > **Dev environment:** substitute `siege-rg-dev` and `westus` (or any region). Dev and prod can live in the same subscription in separate resource groups.
 
----
+***
 
 ## 5. Provision infrastructure via Bicep
 
@@ -152,13 +150,11 @@ notepad .env.deploy.prod
 
 `.env.deploy.prod` contents:
 
-```
-PG_ADMIN_PASSWORD=<generated>
-DISCORD_TOKEN=<from discord developer portal>
-DISCORD_BOT_API_KEY=<generated — same value as BOT_API_KEY>
-BOT_API_KEY=<generated — same value as DISCORD_BOT_API_KEY>
-DISCORD_GUILD_ID=<your server id>
-```
+    PG_ADMIN_PASSWORD=<generated>
+    DISCORD_TOKEN=<from discord developer portal>
+    DISCORD_BOT_API_KEY=<generated — same value as BOT_API_KEY>
+    BOT_API_KEY=<generated — same value as DISCORD_BOT_API_KEY>
+    DISCORD_GUILD_ID=<your server id>
 
 > **Note:** `SESSION_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and `DISCORD_REDIRECT_URI` are not in `.env.deploy.example` (it predates OAuth2 support). Pass them directly on the command line or add them to your `.env.deploy.prod` file and set them as environment variables before running the deploy.
 
@@ -233,7 +229,7 @@ az containerapp show `
 
 Note this value — it's your app's public URL (e.g. `siege-web-frontend-prod.wonderfulrock-12345678.westus.azurecontainerapps.io`). Go back to the Discord Developer Portal now and add `https://<fqdn>/api/auth/callback` as a redirect URI, then re-run the Bicep deployment with `--parameters discordRedirectUri="https://<fqdn>/api/auth/callback"` to write the correct value into Key Vault.
 
----
+***
 
 ## 6. Push the initial images
 
@@ -244,11 +240,12 @@ The Bicep deployment creates Container Apps with `imageTag=latest` but no images
 ```
 
 This script:
-1. Looks up the ACR login server from the `siege-rg-prod` resource group
-2. Logs Docker in to ACR via `az acr login`
-3. Builds `siege-api`, `siege-frontend`, and `siege-bot` from their respective directories
-4. Pushes each image tagged with the current Git SHA and as `:latest`
-5. Prints the `az deployment group create` command to deploy the new image tag (runs it automatically if `.env.deploy.prod` is present)
+
+1.  Looks up the ACR login server from the `siege-rg-prod` resource group
+2.  Logs Docker in to ACR via `az acr login`
+3.  Builds `siege-api`, `siege-frontend`, and `siege-bot` from their respective directories
+4.  Pushes each image tagged with the current Git SHA and as `:latest`
+5.  Prints the `az deployment group create` command to deploy the new image tag (runs it automatically if `.env.deploy.prod` is present)
 
 After the script completes, verify all three Container Apps are running:
 
@@ -261,7 +258,7 @@ az containerapp list `
 
 Expected `status` for all three: `Running`.
 
----
+***
 
 ## 7. Wire up GitHub Actions for continuous deployment
 
@@ -324,12 +321,12 @@ Repeat for `dev`, substituting `siege-rg-dev`, `siegeacrdev`, `siegeacrdev.azure
 
 ### Deploy model
 
-- **Every push to `main`** triggers CI, then builds and pushes new images, then deploys to dev automatically.
-- **Pushing a `v*` tag** (e.g. `git tag v1.0.0 && git push origin v1.0.0`) promotes the already-built image from the tagged commit to prod — no rebuild, no separate approval gate. Tag creation is the approval step.
-- **Manual dispatch** of `deploy.yml` lets you choose environment and optionally specify an image SHA to redeploy.
-- **Infrastructure changes** (editing `infra/`) are deployed manually via `infra-deploy.yml` → workflow dispatch. This workflow runs four CI gates (lint → build → ARM validate → what-if) before any resources change.
+*   **Every push to `main`** triggers CI, then builds and pushes new images, then deploys to dev automatically.
+*   **Pushing a `v*` tag** (e.g. `git tag v1.0.0 && git push origin v1.0.0`) promotes the already-built image from the tagged commit to prod — no rebuild, no separate approval gate. Tag creation is the approval step.
+*   **Manual dispatch** of `deploy.yml` lets you choose environment and optionally specify an image SHA to redeploy.
+*   **Infrastructure changes** (editing `infra/`) are deployed manually via `infra-deploy.yml` → workflow dispatch. This workflow runs four CI gates (lint → build → ARM validate → what-if) before any resources change.
 
----
+***
 
 ## 8. DNS and custom domain
 
@@ -341,8 +338,8 @@ Custom domain binding — including the managed TLS certificate — is declared 
 
 The `customDomainHostname` parameter (bare hostname, no `https://`) triggers a two-phase provisioning sequence inside `infra/modules/container-apps.bicep`:
 
-1. **Phase 1** — registers the hostname on the frontend Container App with `bindingType: 'Disabled'`. This tells Azure which hostname to validate without yet serving TLS for it.
-2. **Phase 2** — provisions an `Azure-managed certificate` (`Microsoft.App/managedEnvironments/managedCertificates`) via CNAME validation, then rebinds the frontend with `bindingType: 'SniEnabled'` and the issued certificate ID.
+1.  **Phase 1** — registers the hostname on the frontend Container App with `bindingType: 'Disabled'`. This tells Azure which hostname to validate without yet serving TLS for it.
+2.  **Phase 2** — provisions an `Azure-managed certificate` (`Microsoft.App/managedEnvironments/managedCertificates`) via CNAME validation, then rebinds the frontend with `bindingType: 'SniEnabled'` and the issued certificate ID.
 
 Both phases run in a single `az deployment group create` call. On subsequent re-deployments the hostname is already registered and the cert already issued, so both phases are no-ops — the binding is preserved automatically.
 
@@ -389,73 +386,73 @@ Setting `customDomainHostname` also automatically configures the backend's `ALLO
 
 Update `discordRedirectUri` to use the new domain. This is a plain Bicep parameter (not a Key Vault secret), so update it in your `.bicepparam` file and redeploy:
 
-1. In `infra/main.prod.bicepparam`, set the new value:
+1.  In `infra/main.prod.bicepparam`, set the new value:
 
-   ```bicep
-   param discordRedirectUri = 'https://siege.yourclan.com/api/auth/callback'
-   ```
+    ```bicep
+    param discordRedirectUri = 'https://siege.yourclan.com/api/auth/callback'
+    ```
 
-2. Redeploy infrastructure (either via the `infra-deploy.yml` workflow or directly):
+2.  Redeploy infrastructure (either via the `infra-deploy.yml` workflow or directly):
 
-   ```powershell
-   az deployment group create `
-       --resource-group siege-rg-prod `
-       --template-file infra/main.bicep `
-       --parameters infra/main.prod.bicepparam
-   ```
+    ```powershell
+    az deployment group create `
+        --resource-group siege-rg-prod `
+        --template-file infra/main.bicep `
+        --parameters infra/main.prod.bicepparam
+    ```
 
-   Or pass it as a one-off override without editing the file:
+    Or pass it as a one-off override without editing the file:
 
-   ```powershell
-   az deployment group create `
-       --resource-group siege-rg-prod `
-       --template-file infra/main.bicep `
-       --parameters infra/main.prod.bicepparam `
-       --parameters discordRedirectUri="https://siege.yourclan.com/api/auth/callback"
-   ```
+    ```powershell
+    az deployment group create `
+        --resource-group siege-rg-prod `
+        --template-file infra/main.bicep `
+        --parameters infra/main.prod.bicepparam `
+        --parameters discordRedirectUri="https://siege.yourclan.com/api/auth/callback"
+    ```
 
 Also update the redirect URI in the Discord Developer Portal (your app → OAuth2 → Redirects) to match.
 
----
+***
 
 ## 9. Smoke test
 
 Run through this checklist after the first deploy (and after any infra change):
 
-- [ ] `GET https://<frontend-fqdn>/api/health` returns `{"status":"ok","db":"connected"}`
-- [ ] The frontend loads at `https://<frontend-fqdn>/`
-- [ ] Clicking **Sign in with Discord** completes the OAuth flow and lands you back on the app as an authenticated user
-- [ ] The members list shows your Discord clan members (requires bot to be connected to your guild)
-- [ ] You can create a new siege
-- [ ] You can assign a member to a building position
-- [ ] All three Container Apps show `Running` status:
-  ```powershell
-  az containerapp list `
-      --resource-group siege-rg-prod `
-      --query "[].{name:name, status:properties.runningStatus}" `
-      --output table
-  ```
-- [ ] No errors in the API logs in the last 15 minutes:
-  ```powershell
-  az containerapp logs show `
-      --name siege-web-api-prod `
-      --resource-group siege-rg-prod `
-      --tail 50
-  ```
-- [ ] PostgreSQL automated backups are enabled:
-  ```powershell
-  az postgres flexible-server show `
-      --resource-group siege-rg-prod `
-      --name <db-server-name> `
-      --query "backup" `
-      --output json
-  ```
+*   \[ ] `GET https://<frontend-fqdn>/api/health` returns `{"status":"ok","db":"connected"}`
+*   \[ ] The frontend loads at `https://<frontend-fqdn>/`
+*   \[ ] Clicking **Sign in with Discord** completes the OAuth flow and lands you back on the app as an authenticated user
+*   \[ ] The members list shows your Discord clan members (requires bot to be connected to your guild)
+*   \[ ] You can create a new siege
+*   \[ ] You can assign a member to a building position
+*   \[ ] All three Container Apps show `Running` status:
+    ```powershell
+    az containerapp list `
+        --resource-group siege-rg-prod `
+        --query "[].{name:name, status:properties.runningStatus}" `
+        --output table
+    ```
+*   \[ ] No errors in the API logs in the last 15 minutes:
+    ```powershell
+    az containerapp logs show `
+        --name siege-web-api-prod `
+        --resource-group siege-rg-prod `
+        --tail 50
+    ```
+*   \[ ] PostgreSQL automated backups are enabled:
+    ```powershell
+    az postgres flexible-server show `
+        --resource-group siege-rg-prod `
+        --name <db-server-name> `
+        --query "backup" `
+        --output json
+    ```
 
----
+***
 
 ## 10. Day-two operations
 
-For ongoing operations (log queries, secret rotation, rollbacks, database restores, scaling), see [RUNBOOK.md in the main repo](https://github.com/cbeaulieu-gt/siege-web/blob/main/docs/RUNBOOK.md). That document assumes your environment is already deployed and uses `siege-rg-prod` and the actual resource names from your deployment.
+For ongoing operations (log queries, secret rotation, rollbacks, database restores, scaling), see [RUNBOOK.md in the main repo](https://github.com/glitchwerks/siege-web/blob/main/docs/RUNBOOK.md). That document assumes your environment is already deployed and uses `siege-rg-prod` and the actual resource names from your deployment.
 
 ### Quick reference: update a secret
 
@@ -479,16 +476,17 @@ az containerapp update `
 
 Any change to `infra/` should be deployed via the `infra-deploy.yml` workflow (not `az` CLI directly, so the CI gates run):
 
-1. Push your Bicep change to a branch and open a PR — this triggers the infra CI gates automatically.
-2. After the PR merges to `main`, go to **Actions → Infra Deploy → Run workflow**, select `prod`, and confirm.
+1.  Push your Bicep change to a branch and open a PR — this triggers the infra CI gates automatically.
+2.  After the PR merges to `main`, go to **Actions → Infra Deploy → Run workflow**, select `prod`, and confirm.
 
----
+***
 
 ## 11. Tear down
 
 > This deletes **all resources** in the resource group, including the database. Take a backup first if the data matters.
 >
 > The Key Vault has a 90-day soft-delete retention in prod. If you need to reuse the same resource group name after deletion, purge the vault first:
+>
 > ```powershell
 > az keyvault purge --name <vault-name>
 > ```
@@ -497,7 +495,7 @@ Any change to `infra/` should be deployed via the `infra-deploy.yml` workflow (n
 az group delete --name siege-rg-prod --yes --no-wait
 ```
 
----
+***
 
 ## All environment variables — origin reference
 

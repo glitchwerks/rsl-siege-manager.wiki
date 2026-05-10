@@ -14,7 +14,7 @@ Not currently. The app is built around Discord OAuth2 for sign-in and a Discord 
 
 ### How do I report a bug or ask for a feature?
 
-Open a [GitHub Issue](https://github.com/cbeaulieu-gt/siege-web/issues) on the main repo.
+Open a [GitHub Issue](https://github.com/glitchwerks/siege-web/issues) on the main repo.
 
 ## Self-hosting
 
@@ -26,6 +26,6 @@ If you already have a VPS or a home server that runs Docker, pick **[Self-Host o
 
 Never in `.env` files committed to git. On a VPS deployment, secrets live in `.env.production` (chmod 600). On Azure, secrets live in Key Vault and are injected into Container Apps via managed identity — see the Azure guide.
 
----
+***
 
 *Have a question that isn't covered here? Open an issue on the main repo and it will probably land in this FAQ.*
